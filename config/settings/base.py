@@ -410,7 +410,7 @@ LOGGING = {
 # The inviter earns REFERRAL_REWARD (₦) in their wallet once the invitee makes a
 # first purchase (a bill of at least REFERRAL_MIN_SPEND, or a completed delivery).
 REFERRAL_ENABLED = env.bool("REFERRAL_ENABLED", default=True)
-REFERRAL_REWARD = env("REFERRAL_REWARD", default="500")
+REFERRAL_REWARD = env("REFERRAL_REWARD", default="50")
 REFERRAL_NEW_USER_BONUS = env("REFERRAL_NEW_USER_BONUS", default="0")
 REFERRAL_MIN_SPEND = env("REFERRAL_MIN_SPEND", default="1000")
 REFERRAL_MONTHLY_CAP = env.int("REFERRAL_MONTHLY_CAP", default=20)

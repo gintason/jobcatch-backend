@@ -21,8 +21,10 @@ PW = "Str0ng!Pass9"
 
 
 @pytest.fixture(autouse=True)
-def _clear():
+def _clear(settings):
     cache.clear()
+    # Pin the reward so these tests don't depend on the live default (₦50).
+    settings.REFERRAL_REWARD = "500"
 
 
 def _user(email, verified=True, **kw):

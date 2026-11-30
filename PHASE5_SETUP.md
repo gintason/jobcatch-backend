@@ -175,7 +175,7 @@ and bill purchases are refunded with "not configured".
 | Variable | Default |
 |---|---|
 | `REFERRAL_ENABLED` | `True` |
-| `REFERRAL_REWARD` | `500` |
+| `REFERRAL_REWARD` | `50` |
 | `REFERRAL_NEW_USER_BONUS` | `0` |
 | `REFERRAL_MIN_SPEND` | `1000` |
 | `REFERRAL_MONTHLY_CAP` | `20` |
