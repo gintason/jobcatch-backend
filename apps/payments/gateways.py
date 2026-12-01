@@ -82,7 +82,7 @@ class PaymentGateway:
         raise NotImplementedError
 
     def parse_event(self, payload: dict):
-        """Return (reference, status, amount|None)."""
+        """Return (reference, status, amount|None, currency)."""
         raise NotImplementedError
 
 
@@ -183,7 +183,7 @@ class PaystackGateway(PaymentGateway):
                   else "failed")
         amount = Decimal(data["amount"]) / 100 if data.get("amount") is not None else None
         return {"status": status, "amount": amount,
-                "currency": data.get("currency", "NGN"), "raw": resp}
+                "currency": data.get("currency") or "", "raw": resp}
 
     def verify_signature(self, raw_body: bytes, signature: str) -> bool:
         # Webhooks are signed with the dashboard's "Webhook signing secret" when the
@@ -205,7 +205,7 @@ class PaystackGateway(PaymentGateway):
         reference = data.get("reference")
         status = "success" if payload.get("event") == "charge.success" else "failed"
         amount = Decimal(data["amount"]) / 100 if data.get("amount") is not None else None
-        return reference, status, amount
+        return reference, status, amount, data.get("currency") or ""
 
 
 class FlutterwaveGateway(PaymentGateway):
@@ -263,8 +263,10 @@ class FlutterwaveGateway(PaymentGateway):
                   else "pending" if gw_status in ("pending", "")
                   else "failed")
         amount = Decimal(str(data["amount"])) if data.get("amount") is not None else None
+        if data.get("tx_ref") not in (None, reference):
+            status = "failed"           # never trust a transaction that isn't ours
         return {"status": status, "amount": amount,
-                "currency": data.get("currency", "NGN"), "raw": resp}
+                "currency": data.get("currency") or "", "raw": resp}
 
     def verify_webhook(self, request):
         expected = settings.FLUTTERWAVE_WEBHOOK_HASH
@@ -276,7 +278,7 @@ class FlutterwaveGateway(PaymentGateway):
         reference = data.get("tx_ref")
         status = "success" if (data.get("status") or "").lower() == "successful" else "failed"
         amount = Decimal(str(data["amount"])) if data.get("amount") is not None else None
-        return reference, status, amount
+        return reference, status, amount, data.get("currency") or ""
 
 
 _GATEWAYS = {"paystack": PaystackGateway, "flutterwave": FlutterwaveGateway}

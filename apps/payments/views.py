@@ -112,19 +112,19 @@ class _WebhookView(APIView):
             return Response({"detail": "Bad payload."}, status=status.HTTP_400_BAD_REQUEST)
         if self.route(payload):
             return Response({"detail": "received"})
-        reference, pstatus, amount = gateway.parse_event(payload)
+        reference, pstatus, amount, currency = gateway.parse_event(payload)
         payment = Payment.objects.filter(reference=reference).first() if reference else None
         if payment:
             log_event(payment, PaymentEventKind.WEBHOOK, source=f"webhook:{self.gateway_name}",
                       note=str(payload.get("event", ""))[:100])
-            self.handle(payment, pstatus, amount)
+            self.handle(payment, pstatus, amount, currency)
         return Response({"detail": "received"})
 
     def route(self, payload):
         """Events that aren't about a checkout payment; True when handled."""
         return False
 
-    def handle(self, payment, pstatus, amount):
+    def handle(self, payment, pstatus, amount, currency):
         raise NotImplementedError
 
 
@@ -139,19 +139,20 @@ class PaystackWebhookView(_WebhookView):
             return True
         return False
 
-    def handle(self, payment, pstatus, amount):
-        # Paystack payloads are HMAC-signed with our secret, so they're trusted.
+    def handle(self, payment, pstatus, amount, currency):
+        # Paystack payloads are HMAC-signed with our secret, so they're trusted
+        # (amount and currency are still checked against the invoice).
         if pstatus == "success":
             process_successful_payment.delay(
                 payment.reference, str(amount) if amount is not None else None,
-                "webhook:paystack",
+                "webhook:paystack", currency,
             )
 
 
 class FlutterwaveWebhookView(_WebhookView):
     gateway_name = "flutterwave"
 
-    def handle(self, payment, pstatus, amount):
+    def handle(self, payment, pstatus, amount, currency):
         # The verif-hash is a static shared secret, so the body is only a hint:
         # value is delivered after re-verifying the transaction with Flutterwave.
         try:
@@ -196,7 +197,8 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        qs = Payment.objects.all() if user.role == UserRole.ADMIN else Payment.objects.filter(payer=user)
+        is_admin = user.role == UserRole.ADMIN and user.is_staff
+        qs = Payment.objects.all() if is_admin else Payment.objects.filter(payer=user)
         for field in ("purpose", "status"):
             value = self.request.query_params.get(field)
             if value:

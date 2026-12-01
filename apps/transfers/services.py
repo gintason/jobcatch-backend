@@ -28,6 +28,7 @@ from rest_framework.exceptions import ValidationError
 from apps.accounts.models import User
 from apps.billing.models import TxnKind, TxnSource, Wallet, WalletTransaction
 from apps.billing.services import _post, wallet_for
+from apps.common.security import money_out_blocked_until, start_security_hold
 from apps.payments.gateways import GatewayError, get_gateway
 
 from .models import BankTransfer, BankTransferStatus, TransferPin, WalletTransfer
@@ -56,41 +57,69 @@ def set_pin(user, *, pin, current_pin=None, password=None):
     if pin in WEAK_PINS:
         raise ValidationError({"pin": "That PIN is too easy to guess. Choose another."})
     existing = TransferPin.objects.filter(user=user).first()
-    password_ok = user.has_usable_password() and password and user.check_password(password)
+    password_ok = bool(user.has_usable_password() and password and user.check_password(password))
+    reset_with_password = False
     if existing:
         if current_pin:
             check_pin(user, current_pin)
         elif not password_ok:
             raise ValidationError({"password": "Enter your current PIN, or your account password to reset it."})
+        else:
+            reset_with_password = True
     elif user.has_usable_password() and not password_ok:
         raise ValidationError({"password": "Enter your account password to create a PIN."})
     TransferPin.objects.update_or_create(user=user, defaults={
         "pin_hash": make_password(pin), "failed_attempts": 0, "locked_until": None})
+    if reset_with_password:
+        # Forgotten-PIN reset: whoever knows the password could be an intruder,
+        # so money can't leave the wallet for a while (bills still work).
+        start_security_hold(user)
 
 
 def check_pin(user, pin):
-    """Raise ValidationError unless the PIN is right. Wrong tries persist; 5 lock for 30 min."""
-    rec = TransferPin.objects.filter(user=user).first()
-    if rec is None:
-        raise ValidationError({"pin": "Create your transaction PIN first.", "code": "pin_required"})
-    now = timezone.now()
-    if rec.locked_until and rec.locked_until > now:
-        mins = max(1, int((rec.locked_until - now).total_seconds() // 60))
-        raise ValidationError({"pin": f"Too many wrong PINs. Try again in {mins} minute{'s' if mins > 1 else ''}.",
-                               "code": "pin_locked"})
-    if check_password(str(pin or ""), rec.pin_hash):
-        if rec.failed_attempts or rec.locked_until:
-            TransferPin.objects.filter(pk=rec.pk).update(failed_attempts=0, locked_until=None)
-        return
-    tries = rec.failed_attempts + 1
-    locked = now + timedelta(minutes=PIN_LOCK_MINUTES) if tries >= MAX_PIN_TRIES else None
-    TransferPin.objects.filter(pk=rec.pk).update(failed_attempts=0 if locked else tries, locked_until=locked)
-    if locked:
-        raise ValidationError({"pin": f"Too many wrong PINs. Transfers are locked for {PIN_LOCK_MINUTES} minutes.",
-                               "code": "pin_locked"})
-    left = MAX_PIN_TRIES - tries
-    raise ValidationError({"pin": f"Incorrect PIN. {left} attempt{'s' if left > 1 else ''} left.",
-                           "code": "pin_incorrect"})
+    """
+    Raise ValidationError unless the PIN is right. Wrong tries persist; 5 lock for 30 min.
+
+    The PIN row is locked while it's checked, so parallel guesses are counted one
+    by one (without the lock, 50 simultaneous wrong guesses would count as one).
+    """
+    error = None
+    with transaction.atomic():
+        rec = TransferPin.objects.select_for_update().filter(user=user).first()
+        now = timezone.now()
+        if rec is None:
+            error = {"pin": "Create your transaction PIN first.", "code": "pin_required"}
+        elif rec.locked_until and rec.locked_until > now:
+            mins = max(1, int((rec.locked_until - now).total_seconds() // 60))
+            error = {"pin": f"Too many wrong PINs. Try again in {mins} minute{'s' if mins > 1 else ''}.",
+                     "code": "pin_locked"}
+        elif check_password(str(pin or ""), rec.pin_hash):
+            if rec.failed_attempts or rec.locked_until:
+                TransferPin.objects.filter(pk=rec.pk).update(failed_attempts=0, locked_until=None)
+        else:
+            tries = rec.failed_attempts + 1
+            locked = now + timedelta(minutes=PIN_LOCK_MINUTES) if tries >= MAX_PIN_TRIES else None
+            TransferPin.objects.filter(pk=rec.pk).update(failed_attempts=0 if locked else tries, locked_until=locked)
+            if locked:
+                error = {"pin": f"Too many wrong PINs. Transfers are locked for {PIN_LOCK_MINUTES} minutes.",
+                         "code": "pin_locked"}
+            else:
+                left = MAX_PIN_TRIES - tries
+                error = {"pin": f"Incorrect PIN. {left} attempt{'s' if left > 1 else ''} left.",
+                         "code": "pin_incorrect"}
+    if error:
+        raise ValidationError(error)
+
+
+def _check_security_hold(user):
+    user.refresh_from_db(fields=["money_out_hold_until"])
+    until = money_out_blocked_until(user)
+    if until:
+        when = timezone.localtime(until).strftime("%-d %b, %-I:%M %p")
+        raise ValidationError({"detail": (
+            "For your security, transfers are paused for a while after a password or PIN reset. "
+            f"You can send money again from {when}. Bills and airtime still work."),
+            "code": "security_hold"})
 
 
 # ------------------------------------------------------------------ limits
@@ -161,6 +190,7 @@ def overview(user):
         "wallet_enabled": settings.WALLET_TRANSFER_ENABLED,
         "bank_enabled": settings.BANK_TRANSFER_ENABLED and get_gateway("paystack").is_configured(),
         "has_pin": pin is not None,
+        "security_hold_until": (lambda u: u.isoformat() if u else None)(money_out_blocked_until(user)),
         "pin_locked_until": pin.locked_until.isoformat() if pin and pin.locked_until and pin.locked_until > timezone.now() else None,
         "balance": str(wallet_for(user).balance), "transferable": str(transferable(user)),
         "on_hold": str(held_amount(user)), "hold_hours": settings.TRANSFER_TOPUP_HOLD_HOURS,
@@ -206,14 +236,18 @@ def send_to_wallet(sender, *, to, amount, pin, note=""):
         raise ValidationError({"to": "No JobCatch account uses that email or phone number."})
     if recipient.pk == sender.pk:
         raise ValidationError({"to": "You can't send money to yourself."})
+    _check_security_hold(sender)
     check_pin(sender, pin)
-    _check_limits(sender, amount, amount)
+    _check_limits(sender, amount, amount)          # fast, friendly answer…
     reference = f"JCT{timezone.now():%y%m%d}{secrets.token_hex(5).upper()}"
     note = (note or "").strip()[:140]
     with transaction.atomic():
         # Lock both wallets in a fixed order so two people paying each other can't deadlock.
         ids = sorted([wallet_for(sender).pk, wallet_for(recipient).pk], key=str)
         list(Wallet.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
+        # …and the binding check under the lock: parallel requests can't all
+        # pass the daily limit / top-up hold against the same starting balance.
+        _check_limits(sender, amount, amount)
         _post(sender, kind=TxnKind.DEBIT, source=TxnSource.TRANSFER_OUT, amount=amount,
               reference=f"{reference}:out", description=f"To {recipient.full_name}" + (f" · {note}" if note else ""))
         _post(recipient, kind=TxnKind.CREDIT, source=TxnSource.TRANSFER_IN, amount=amount,
@@ -264,11 +298,14 @@ def send_to_bank(user, *, bank_code, account_number, amount, pin, narration=""):
     if bank is None:
         raise ValidationError({"bank_code": "Choose a bank."})
     account_name = resolve(bank_code, account_number)
+    _check_security_hold(user)
     check_pin(user, pin)
     _check_limits(user, amount, amount + fee)
     reference = f"jcw{timezone.now():%y%m%d}{secrets.token_hex(8)}"      # Paystack: 16–50 chars, lowercase
     narration = (narration or "").strip()[:100]
     with transaction.atomic():
+        Wallet.objects.select_for_update().get(pk=wallet_for(user).pk)   # serialise this user's withdrawals
+        _check_limits(user, amount, amount + fee)
         bt = BankTransfer.objects.create(
             user=user, reference=reference, amount=amount, fee=fee, bank_code=bank["code"], bank_name=bank["name"],
             account_number=account_number, account_name=account_name, narration=narration)

@@ -46,7 +46,7 @@ class BookingViewSet(viewsets.ModelViewSet):
             return qs.filter(customer__user=user)
         if user.role == UserRole.ARTISAN:
             return qs.filter(artisan__user=user)
-        if user.role == UserRole.ADMIN:
+        if user.role == UserRole.ADMIN and user.is_staff:
             return qs
         return qs.none()
 

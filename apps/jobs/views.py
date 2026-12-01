@@ -163,7 +163,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         qs = Application.objects.select_related("job__employer__user", "seeker__user")
-        if user.role == UserRole.ADMIN:
+        if user.role == UserRole.ADMIN and user.is_staff:
             return qs
         # Paired roles: a supply-side user (artisan/job_seeker) tracks their own
         # applications; a demand-side user (customer/employer) sees applicants to

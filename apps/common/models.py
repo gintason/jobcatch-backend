@@ -38,3 +38,21 @@ class AuditLog(BaseModel):
 
     def __str__(self):
         return f"{self.action} · {self.entity}({self.entity_id})"
+
+
+class IdempotencyRecord(BaseModel):
+    """One Idempotency-Key used on a money-moving endpoint (see apps.common.idempotency)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name="idempotency_records")
+    scope = models.CharField(max_length=40)          # e.g. "bill_order", "transfer_bank"
+    key = models.CharField(max_length=80)
+    request_hash = models.CharField(max_length=64)
+    status_code = models.PositiveSmallIntegerField(null=True, blank=True)   # None = still running
+    response = models.JSONField(null=True, blank=True)
+
+    class Meta(BaseModel.Meta):
+        constraints = [models.UniqueConstraint(fields=["user", "scope", "key"], name="uniq_idempotency_key")]
+
+    def __str__(self):
+        return f"{self.scope}:{self.key}"

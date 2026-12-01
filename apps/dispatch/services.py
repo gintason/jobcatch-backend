@@ -326,13 +326,28 @@ def fulfill_delivery_payment(payment):
         f"Deliver to {d.recipient_name}."))
 
 
+DELIVERY_CODE_MAX_TRIES = 5
+
+
 def deliver(delivery, rider, code):
+    import hmac
+
+    from apps.common.security import FailureCounter
+
+    # The 4-digit code is the recipient's proof of delivery: cap wrong tries so
+    # it can't be guessed (10,000 combinations) to close a trip never delivered.
+    tries = FailureCounter("delivery-code", delivery.pk, limit=DELIVERY_CODE_MAX_TRIES, window_seconds=60 * 60)
+    if tries.blocked():
+        raise ValidationError({"code": "Too many wrong codes for this delivery. Try again in an hour "
+                                       "or contact JobCatch support."})
     with transaction.atomic():
         d = _locked(delivery)
         if d.rider_id != rider.id or d.status != DeliveryStatus.IN_TRANSIT:
             raise ValidationError({"detail": "This delivery isn't on the way."})
-        if str(code).strip() != d.delivery_code:
-            raise ValidationError({"code": "That code is wrong. Ask the recipient for their 4-digit code."})
+        if not hmac.compare_digest(str(code).strip(), d.delivery_code):
+            left = DELIVERY_CODE_MAX_TRIES - tries.fail()
+            raise ValidationError({"code": "That code is wrong. Ask the recipient for their 4-digit code."
+                                           + (f" {left} tr{'ies' if left != 1 else 'y'} left." if left > 0 else "")})
         d.status, d.delivered_at = DeliveryStatus.DELIVERED, timezone.now()
         d.save(update_fields=["status", "delivered_at", "updated_at"])
         RiderProfile.objects.filter(pk=rider.pk).update(completed_count=F("completed_count") + 1)

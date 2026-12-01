@@ -22,3 +22,23 @@ class LoginThrottle(_FixedScopeThrottle):
 
 class OTPThrottle(_FixedScopeThrottle):
     scope = "otp"
+
+
+class SensitiveThrottle(_FixedScopeThrottle):
+    """Password / PIN confirmation endpoints (per user): stops guessing with a stolen session."""
+    scope = "pin"
+
+
+class MoneyThrottle(_FixedScopeThrottle):
+    """Purchases, top-ups and transfers (per user)."""
+    scope = "money"
+
+
+class RequeryThrottle(_FixedScopeThrottle):
+    """Manual status checks that call VTU.ng / Paystack (per user)."""
+    scope = "requery"
+
+
+class QuoteThrottle(_FixedScopeThrottle):
+    """Live price quotes that call VTU.ng (per user)."""
+    scope = "quote"

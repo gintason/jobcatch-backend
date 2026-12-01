@@ -107,7 +107,7 @@ def test_webhook_valid_signature_activates_subscription(client):
                                 started_at=timezone.now(), payment=payment)
 
     body = json.dumps({"event": "charge.success",
-                       "data": {"reference": "JC-SUBREF"}})
+                       "data": {"reference": "JC-SUBREF", "amount": 250000, "currency": "NGN"}})
     sig = hmac.new(TEST_SECRET.encode(), body.encode(), hashlib.sha512).hexdigest()
 
     resp = client.post("/api/v1/payments/webhook/paystack/", data=body,
@@ -168,7 +168,8 @@ def test_webhook_signed_with_signing_secret_is_accepted(client):
     )
     Subscription.objects.create(user=payment.payer, plan="pro", is_active=False,
                                 started_at=timezone.now(), payment=payment)
-    body = json.dumps({"event": "charge.success", "data": {"reference": "JC-WHSEC"}})
+    body = json.dumps({"event": "charge.success",
+                       "data": {"reference": "JC-WHSEC", "amount": 250000, "currency": "NGN"}})
     sig = hmac.new(b"whsec_test", body.encode(), hashlib.sha512).hexdigest()
     resp = client.post("/api/v1/payments/webhook/paystack/", data=body,
                        content_type="application/json", HTTP_X_PAYSTACK_SIGNATURE=sig)

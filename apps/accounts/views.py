@@ -38,8 +38,9 @@ from .serializers import (
     VerifyOTPSerializer,
 )
 from .tasks import deliver_otp
-from .throttles import LoginThrottle, OTPThrottle
+from .throttles import LoginThrottle, OTPThrottle, SensitiveThrottle
 from .tokens import tokens_for_user
+from apps.common.security import FailureCounter, client_ip, start_security_hold
 
 logger = logging.getLogger(__name__)
 
@@ -84,8 +85,19 @@ def _auth_response(user, request, created=False):
 
 
 def _client_ip(request):
-    fwd = request.META.get("HTTP_X_FORWARDED_FOR")
-    return fwd.split(",")[0].strip() if fwd else request.META.get("REMOTE_ADDR")
+    return client_ip(request)
+
+
+def _login_failures(email):
+    return FailureCounter("login", email, limit=settings.LOGIN_FAILURES_PER_ACCOUNT, window_seconds=15 * 60)
+
+
+def _otp_failures(email, purpose):
+    return FailureCounter(f"otp:{purpose}", email, limit=settings.OTP_FAILURES_PER_ACCOUNT, window_seconds=60 * 60)
+
+
+def _too_many(detail):
+    return Response({"detail": detail, "code": "too_many_attempts"}, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
 
 # ------------------------------------------------------------------ views
@@ -116,14 +128,19 @@ class VerifyOTPView(APIView):
         if not user:
             return Response({"detail": "Invalid code."}, status=status.HTTP_400_BAD_REQUEST)
         purpose = s.validated_data["purpose"]
+        failures = _otp_failures(user.email, purpose)
+        if failures.blocked():
+            return _too_many("Too many wrong codes. Request a new code in an hour.")
         otp = (
             OTP.objects.filter(user=user, purpose=purpose, is_used=False)
             .order_by("-created_at")
             .first()
         )
         if not otp or not otp.verify(s.validated_data["code"]):
+            failures.fail()
             return Response({"detail": "Invalid or expired code."},
                             status=status.HTTP_400_BAD_REQUEST)
+        failures.reset()
         if purpose == OTPPurpose.EMAIL_VERIFY:
             user.is_email_verified = True
             user.save(update_fields=["is_email_verified", "updated_at"])
@@ -152,10 +169,15 @@ class LoginView(APIView):
     def post(self, request):
         s = LoginSerializer(data=request.data)
         s.is_valid(raise_exception=True)
+        failures = _login_failures(s.validated_data["email"])
+        if failures.blocked():
+            return _too_many("Too many failed sign-in attempts. Try again in 15 minutes or reset your password.")
         user = User.objects.filter(email=s.validated_data["email"]).first()
         if not user or not user.check_password(s.validated_data["password"]):
+            failures.fail()
             return Response({"detail": "Invalid credentials."},
                             status=status.HTTP_401_UNAUTHORIZED)
+        failures.reset()
         if not user.is_active:
             return Response({"detail": "Account is disabled."},
                             status=status.HTTP_403_FORBIDDEN)
@@ -297,6 +319,9 @@ class PasswordResetConfirmView(APIView):
     def post(self, request):
         s = PasswordResetConfirmSerializer(data=request.data)
         s.is_valid(raise_exception=True)
+        failures = _otp_failures(s.validated_data["email"], OTPPurpose.PASSWORD_RESET)
+        if failures.blocked():
+            return _too_many("Too many wrong codes. Request a new code in an hour.")
         user = User.objects.filter(email=s.validated_data["email"]).first()
         otp = None
         if user:
@@ -306,11 +331,15 @@ class PasswordResetConfirmView(APIView):
                 .first()
             )
         if not user or not otp or not otp.verify(s.validated_data["code"]):
+            failures.fail()
             return Response({"detail": "Invalid or expired code."},
                             status=status.HTTP_400_BAD_REQUEST)
+        failures.reset()
         user.set_password(s.validated_data["new_password"])
         user.save(update_fields=["password", "updated_at"])
         user.bump_token_version()  # force re-login everywhere after reset
+        start_security_hold(user)  # no cash-out right after a takeover-style reset
+        _login_failures(user.email).reset()
         SessionRecord.objects.filter(user=user).delete()
         return Response({"detail": "Password reset. Please log in again."})
 
@@ -336,6 +365,8 @@ class ChangePasswordView(APIView):
     Signs out every other device; this device gets fresh tokens so it stays signed in.
     """
 
+    throttle_classes = [SensitiveThrottle]
+
     def post(self, request):
         s = ChangePasswordSerializer(data=request.data, context={"request": request})
         s.is_valid(raise_exception=True)
@@ -343,6 +374,7 @@ class ChangePasswordView(APIView):
         user.set_password(s.validated_data["new_password"])
         user.save(update_fields=["password", "updated_at"])
         user.bump_token_version()
+        start_security_hold(user)
         SessionRecord.objects.filter(user=user).delete()
         return _auth_response(user, request)
 
@@ -410,6 +442,8 @@ class DeleteAccountView(APIView):
     session is ended, and public listings (services, jobs, rider status) are
     taken down.
     """
+
+    throttle_classes = [SensitiveThrottle]
 
     def post(self, request):
         user = request.user

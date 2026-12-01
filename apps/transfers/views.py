@@ -5,6 +5,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
+from apps.accounts.throttles import MoneyThrottle, SensitiveThrottle
+from apps.common.idempotency import idempotent
+
 from . import services
 from .models import BankTransfer
 
@@ -24,6 +27,7 @@ class OverviewView(APIView):
 class PinView(APIView):
     """POST /transfers/pin/ {pin, current_pin? | password?} — create, change or reset the PIN."""
     permission_classes = [IsAuthenticated]
+    throttle_classes = [SensitiveThrottle]
 
     def post(self, request):
         services.set_pin(request.user, pin=request.data.get("pin"), current_pin=request.data.get("current_pin"),
@@ -48,7 +52,9 @@ class LookupView(APIView):
 class WalletTransferView(APIView):
     """POST /transfers/wallet/ {to, amount, pin, note?}"""
     permission_classes = [IsAuthenticated]
+    throttle_classes = [MoneyThrottle]
 
+    @idempotent("transfer_wallet")
     def post(self, request):
         d = request.data
         t = services.send_to_wallet(request.user, to=d.get("to"), amount=d.get("amount"), pin=d.get("pin"),
@@ -79,7 +85,9 @@ class ResolveView(APIView):
 class BankTransferView(APIView):
     """POST /transfers/bank/ {bank_code, account_number, amount, pin, narration?}"""
     permission_classes = [IsAuthenticated]
+    throttle_classes = [MoneyThrottle]
 
+    @idempotent("transfer_bank")
     def post(self, request):
         d = request.data
         bt = services.send_to_bank(request.user, bank_code=str(d.get("bank_code") or ""),

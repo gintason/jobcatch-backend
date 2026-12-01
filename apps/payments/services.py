@@ -104,12 +104,19 @@ def start_checkout(*, user, purpose, amount, description, gateway=None,
     return payment, result["authorization_url"]
 
 
-def confirm_payment(reference, *, source, paid_amount=None, payload=None):
+PAYMENT_CURRENCY = "NGN"
+
+
+def confirm_payment(reference, *, source, paid_amount=None, payload=None, currency=None):
     """
     Mark a payment successful and fulfil it, exactly once.
 
-    `paid_amount` (Naira) is what the gateway says was charged; if it's lower
-    than the invoice the payment is failed instead of fulfilled.
+    `paid_amount` (Naira) and `currency` are what the gateway says was charged.
+    A payment is only marked successful when the gateway reports an amount of
+    at least the invoice in Naira: a missing amount, a short amount or another
+    currency (someone paying "5000" in a weaker currency against our reference)
+    fails it instead. Re-running fulfilment of an already-successful payment
+    (reconcile) needs neither.
     Returns the Payment (or None if the reference is unknown).
     """
     with transaction.atomic():
@@ -120,9 +127,17 @@ def confirm_payment(reference, *, source, paid_amount=None, payload=None):
             return payment  # already done — idempotent no-op
 
         if payment.status != PaymentStatus.SUCCESS:
-            if paid_amount is not None and Decimal(paid_amount) < payment.amount:
+            problem = None
+            if paid_amount is None:
+                problem = "Gateway did not report the amount paid"
+            elif currency is not None and str(currency).upper() != PAYMENT_CURRENCY:
+                problem = f"Wrong currency: got {paid_amount} {currency}, expected {payment.amount} NGN"
+            elif Decimal(str(paid_amount)) < payment.amount:
+                problem = f"Underpaid: got {paid_amount}, expected {payment.amount}"
+            if problem:
+                logger.warning("Payment %s not confirmed: %s", payment.reference, problem)
                 payment.status = PaymentStatus.FAILED
-                payment.failure_reason = f"Underpaid: got {paid_amount}, expected {payment.amount}"
+                payment.failure_reason = problem[:255]
                 payment.save(update_fields=["status", "failure_reason", "updated_at"])
                 log_event(payment, PaymentEventKind.FAILED, source=source,
                           note=payment.failure_reason, payload=payload)
@@ -166,7 +181,7 @@ def verify_with_gateway(payment, *, source="verify"):
               note=result["status"], payload={"amount": str(result.get("amount"))})
     if result["status"] == "success":
         return confirm_payment(payment.reference, source=source,
-                               paid_amount=result.get("amount"))
+                               paid_amount=result.get("amount"), currency=result.get("currency"))
     if result["status"] == "failed":
         mark_failed(payment, source=source, reason="Gateway reported the payment failed")
     payment.refresh_from_db()

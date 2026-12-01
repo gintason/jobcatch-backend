@@ -29,7 +29,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import UserRole
-from apps.accounts.throttles import OTPThrottle
+from apps.accounts.throttles import MoneyThrottle, OTPThrottle, QuoteThrottle, RequeryThrottle
+from apps.common.idempotency import idempotent
 from apps.payments.services import CheckoutError
 
 from . import services
@@ -140,6 +141,7 @@ class GiftCardCatalogView(APIView):
 
 class GiftCardQuoteView(APIView):
     permission_classes = [IsAuthenticated]
+    throttle_classes = [QuoteThrottle]         # each new amount is a live VTU.ng price call
 
     def post(self, request):
         q = services.giftcard_quote(product_id=request.data.get("product_id"),
@@ -169,6 +171,9 @@ class RmbView(APIView):
                     for c in data.get("channels") or [] if c.get("channel") in services.RMB_CHANNELS]
         return Response({"channels": channels, "limits": data.get("limits") or {}})
 
+    def get_throttles(self):
+        return super().get_throttles() + ([QuoteThrottle()] if self.request.method == "POST" else [])
+
     def post(self, request):
         q = services.rmb_quote(channel=request.data.get("channel"),
                                account_type=request.data.get("account_type"),
@@ -186,6 +191,11 @@ class GiftCardTradeViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSe
     def get_queryset(self):
         return GiftCardTrade.objects.filter(user=self.request.user)
 
+    def get_throttles(self):
+        extra = [MoneyThrottle()] if self.action == "create" else []
+        return super().get_throttles() + extra
+
+    @idempotent("giftcard_sell")
     def create(self, request, *args, **kwargs):
         ser = GiftCardTradeCreateSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -206,6 +216,11 @@ class BillOrderViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
         service = self.request.query_params.get("service")
         return qs.filter(service=service) if service else qs
 
+    def get_throttles(self):
+        extra = {"create": [MoneyThrottle()], "requery": [RequeryThrottle()]}.get(self.action, [])
+        return super().get_throttles() + extra
+
+    @idempotent("bill_order")
     def create(self, request, *args, **kwargs):
         ser = BillOrderCreateSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -222,7 +237,13 @@ class BillOrderViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["post"])
     def requery(self, request, pk=None):
-        order = services.requery_order(self.get_object())
+        from django.core.cache import cache
+
+        order = self.get_object()
+        # Each order is checked with VTU.ng at most every 20 s, however often
+        # the button is pressed: hammering VTU.ng gets our API key paused.
+        if cache.add(f"bill-requery:{order.pk}", 1, 20):
+            order = services.requery_order(order)
         order.refresh_from_db()
         return Response(BillOrderSerializer(order).data)
 
@@ -256,7 +277,9 @@ class WalletView(APIView):
 
 class WalletFundView(APIView):
     permission_classes = [IsAuthenticated]
+    throttle_classes = [MoneyThrottle]
 
+    @idempotent("wallet_fund")
     def post(self, request):
         ser = TopupSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -308,6 +331,8 @@ class VTUWebhookView(APIView):
             services.apply_biller_status(order, {**data, "reference": reference,
                                                  "status": status_value}, source="webhook")
         else:
+            if not self._lookup_allowed(reference):
+                return Response({"status": "success"})
             try:
                 result = VTUClient().get_transaction(reference=reference)
             except (VTUFailed, VTUUnknown) as exc:
@@ -317,11 +342,24 @@ class VTUWebhookView(APIView):
             services.apply_biller_status(order, result.transaction, source="lookup")
         return Response({"status": "success"})
 
+    @staticmethod
+    def _lookup_allowed(reference):
+        """
+        One VTU.ng lookup per reference per 10 s. Duplicate or replayed webhooks
+        (or someone who learned the webhook URL) can't make us hammer VTU.ng's
+        API into rate-limiting our key; requery picks up anything skipped.
+        """
+        from django.core.cache import cache
+
+        return cache.add(f"vtu-webhook-lookup:{reference}", 1, 10)
+
     def _trade(self, trade, reference, data):
         if is_sandbox():
             services.apply_trade_status(trade, {**data, "reference": reference,
                                                 "status": data.get("status") or ""},
                                         source="webhook")
+            return Response({"status": "success"})
+        if not self._lookup_allowed(reference):
             return Response({"status": "success"})
         try:
             result = VTUClient().get_transaction(reference=reference)

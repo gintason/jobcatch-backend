@@ -52,6 +52,9 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
     # Bumping this invalidates every outstanding JWT for the user
     # (powers "logout all devices" and forced logout on password reset).
     token_version = models.PositiveIntegerField(default=0)
+    # Set after a password reset/change or PIN reset: no transfers out of the
+    # wallet until then (see apps.common.security.start_security_hold).
+    money_out_hold_until = models.DateTimeField(null=True, blank=True)
 
     last_login = models.DateTimeField(null=True, blank=True)
 

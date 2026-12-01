@@ -98,9 +98,11 @@ def test_confirmation_is_idempotent(mock_gw, client, employer):
     client.force_authenticate(employer)
     ref = client.post("/api/v1/listings/purchase/", {"package": str(bulk.id)},
                       format="json").json()["reference"]
-    confirm_payment(ref, source="webhook")
-    confirm_payment(ref, source="verify")     # browser redirect races the webhook
-    assert PackagePurchase.objects.get(payment__reference=ref).credits_total == 5
+    paid = PackagePurchase.objects.get(payment__reference=ref).payment.amount
+    confirm_payment(ref, source="webhook", paid_amount=paid, currency="NGN")
+    confirm_payment(ref, source="verify", paid_amount=paid, currency="NGN")  # browser redirect races the webhook
+    purchase = PackagePurchase.objects.get(payment__reference=ref)
+    assert purchase.credits_total == 5 and purchase.payment.status == "success"
     assert PackagePurchase.objects.filter(employer=employer.employer_profile).count() == 1
 
 

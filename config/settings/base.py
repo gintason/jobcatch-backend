@@ -141,6 +141,10 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
     ),
+    # How many reverse proxies sit in front of Django (Render's edge = 1). DRF
+    # then takes the client IP from the right-hand end of X-Forwarded-For, so a
+    # client can't dodge rate limits by sending its own X-Forwarded-For header.
+    "NUM_PROXIES": env.int("NUM_PROXIES", default=1),
     "DEFAULT_THROTTLE_RATES": {
         "anon": "60/min",
         # Per-minute, not per-day: dashboards poll notifications every 30 s, so a
@@ -150,6 +154,10 @@ REST_FRAMEWORK = {
         "otp": "5/min",        # scoped — OTP request/verify abuse protection
         "complaint": "10/hour",  # scoped — complaint box spam protection
         "transfer_lookup": "30/min",  # scoped — recipient / account-name lookups
+        "money": env("THROTTLE_MONEY_RATE", default="20/min"),  # scoped — purchases, transfers, top-ups
+        "pin": "10/min",       # scoped — set/reset transaction PIN (password checks)
+        "requery": "12/min",   # scoped — manual bill status checks (VTU.ng rate limits)
+        "quote": "40/min",     # scoped — live gift card / RMB price quotes
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -221,7 +229,7 @@ CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_CREDENTIALS = True  # needed for the httpOnly refresh cookie on web
 from corsheaders.defaults import default_headers  # noqa: E402
 
-CORS_ALLOW_HEADERS = (*default_headers, "x-jobcatch-client")
+CORS_ALLOW_HEADERS = (*default_headers, "x-jobcatch-client", "idempotency-key")
 
 # ------------------------------------------------------------------ files
 # JPG/PNG/PDF/MP4 only — enforced by validators in apps.common.validators
@@ -428,3 +436,15 @@ TRANSFER_MAX_SINGLE = env("TRANSFER_MAX_SINGLE", default="500000")
 TRANSFER_DAILY_LIMIT = env("TRANSFER_DAILY_LIMIT", default="1000000")
 # Card top-ups can be spent on bills at once but transferred out only after this many hours.
 TRANSFER_TOPUP_HOLD_HOURS = env.int("TRANSFER_TOPUP_HOLD_HOURS", default=24)
+# After a password reset/change or a PIN reset with the password, money can't
+# leave the wallet (transfers to wallets or banks) for this many hours. Stops
+# an attacker who takes over the email account from cashing out instantly.
+# 0 disables.
+SECURITY_HOLD_HOURS = env.int("SECURITY_HOLD_HOURS", default=24)
+# Per-account brute-force limits (on top of the per-IP throttles).
+LOGIN_FAILURES_PER_ACCOUNT = env.int("LOGIN_FAILURES_PER_ACCOUNT", default=10)   # per 15 min
+OTP_FAILURES_PER_ACCOUNT = env.int("OTP_FAILURES_PER_ACCOUNT", default=10)       # per hour, per purpose
+# Money-moving endpoints accept an Idempotency-Key header (a retried request
+# returns the first response instead of paying twice). Set True once every
+# app version in use sends the header.
+IDEMPOTENCY_KEY_REQUIRED = env.bool("IDEMPOTENCY_KEY_REQUIRED", default=False)

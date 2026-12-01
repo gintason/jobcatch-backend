@@ -69,7 +69,7 @@ class VerificationViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = Verification.objects.select_related("user", "reviewed_by")
-        if self.request.user.role == UserRole.ADMIN:
+        if self.request.user.role == UserRole.ADMIN and self.request.user.is_staff:
             status_param = self.request.query_params.get("status")
             return qs.filter(status=status_param) if status_param else qs
         return qs.filter(user=self.request.user)
