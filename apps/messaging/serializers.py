@@ -4,7 +4,7 @@ from apps.accounts.models import User
 from apps.bookings.models import Booking
 from apps.jobs.models import Job
 
-from .models import Conversation, Message
+from .models import Conversation, Message, UserBlock
 
 
 class MessageSerializer(serializers.ModelSerializer):
@@ -27,11 +27,13 @@ class ConversationSerializer(serializers.ModelSerializer):
     participant_emails = serializers.SerializerMethodField()
     other_party = serializers.SerializerMethodField()
     context_label = serializers.SerializerMethodField()
+    blocked_by_me = serializers.SerializerMethodField()
+    blocked_me = serializers.SerializerMethodField()
 
     class Meta:
         model = Conversation
         fields = ("id", "participant_emails", "other_party", "context_label",
-                  "booking", "job", "created_at")
+                  "booking", "job", "created_at", "blocked_by_me", "blocked_me")
         read_only_fields = fields
 
     def get_participant_emails(self, obj):
@@ -44,6 +46,20 @@ class ConversationSerializer(serializers.ModelSerializer):
             return ""
         other = next((u for u in obj.participants.all() if u != request.user), None)
         return other.full_name if other else ""
+
+    def _pair(self, obj):
+        request = self.context.get("request")
+        if not request:
+            return None, None
+        return request.user, next((u for u in obj.participants.all() if u != request.user), None)
+
+    def get_blocked_by_me(self, obj):
+        me, other = self._pair(obj)
+        return bool(other and UserBlock.objects.filter(blocker=me, blocked=other).exists())
+
+    def get_blocked_me(self, obj):
+        me, other = self._pair(obj)
+        return bool(other and UserBlock.objects.filter(blocker=other, blocked=me).exists())
 
     def get_context_label(self, obj):
         if obj.job_id:

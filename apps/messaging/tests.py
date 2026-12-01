@@ -116,3 +116,56 @@ def test_websocket_rejects_bad_token(settings):
         await comm.disconnect()
 
     async_to_sync(run)()
+
+
+# ---------------------------------------------------------------- safety (App Store 1.2)
+def _chat(a, b):
+    conv = Conversation.objects.create()
+    conv.participants.add(a, b)
+    return conv
+
+
+def _as(u):
+    c = APIClient()
+    c.force_authenticate(u)
+    return c
+
+
+def test_block_stops_messages_both_ways_and_unblock_restores():
+    a, b = _user("blk-a@x.com"), _user("blk-b@x.com")
+    conv = _chat(a, b)
+    assert _as(a).post(f"/api/v1/conversations/{conv.id}/block/").status_code == 200
+    for u in (a, b):
+        r = _as(u).post(f"/api/v1/conversations/{conv.id}/messages/", {"body": "hi"}, format="json")
+        assert r.status_code == 400 and r.json()["code"] == "blocked"
+    assert _as(b).post("/api/v1/conversations/", {"participant": str(a.id)}, format="json").status_code == 400
+    mine = _as(a).get(f"/api/v1/conversations/{conv.id}/").json()
+    theirs = _as(b).get(f"/api/v1/conversations/{conv.id}/").json()
+    assert mine["blocked_by_me"] and not mine["blocked_me"] and theirs["blocked_me"]
+    _as(a).post(f"/api/v1/conversations/{conv.id}/unblock/")
+    assert _as(b).post(f"/api/v1/conversations/{conv.id}/messages/", {"body": "hi"}, format="json").status_code == 201
+
+
+def test_report_records_alerts_admins_and_blocks():
+    from apps.messaging.models import ContentReport, UserBlock
+    from apps.notifications.models import Notification
+
+    a, b = _user("rep-a@x.com"), _user("rep-b@x.com")
+    admin = User.objects.create_user("mod@x.com", "Str0ng!Pass9", full_name="Mod", role="admin", is_staff=True)
+    conv = _chat(a, b)
+    msg = Message.objects.create(conversation=conv, sender=b, body="send me your card PIN")
+    assert _as(a).post(f"/api/v1/conversations/{conv.id}/report/", {"reason": "nope"}, format="json").status_code == 400
+    r = _as(a).post(f"/api/v1/conversations/{conv.id}/report/",
+                    {"reason": "scam", "details": "asked for my PIN", "message": str(msg.id)}, format="json")
+    assert r.status_code == 201 and r.json() == {"reported": True, "blocked": True}
+    rep = ContentReport.objects.get()
+    assert rep.reported_user == b and rep.message == msg
+    assert UserBlock.objects.filter(blocker=a, blocked=b).exists()
+    assert Notification.objects.filter(user=admin, kind="admin_review").exists()
+
+
+def test_outsider_cannot_block_or_report_a_chat():
+    a, b, c = _user("o-a@x.com"), _user("o-b@x.com"), _user("o-c@x.com")
+    conv = _chat(a, b)
+    assert _as(c).post(f"/api/v1/conversations/{conv.id}/block/").status_code == 404
+    assert _as(c).post(f"/api/v1/conversations/{conv.id}/report/", {"reason": "spam"}, format="json").status_code == 404

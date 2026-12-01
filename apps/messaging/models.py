@@ -36,3 +36,42 @@ class Message(BaseModel):
     class Meta(BaseModel.Meta):
         ordering = ("created_at",)  # chronological within a thread
         indexes = [models.Index(fields=["conversation", "created_at"])]
+
+
+class UserBlock(BaseModel):
+    """`blocker` no longer receives messages from `blocked` (and vice versa)."""
+
+    blocker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="blocks_made")
+    blocked = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="blocks_received")
+
+    class Meta(BaseModel.Meta):
+        constraints = [models.UniqueConstraint(fields=["blocker", "blocked"], name="uniq_user_block")]
+
+    @classmethod
+    def between(cls, a, b):
+        """True if either person has blocked the other."""
+        return cls.objects.filter(models.Q(blocker=a, blocked=b) | models.Q(blocker=b, blocked=a)).exists()
+
+
+class ReportReason(models.TextChoices):
+    HARASSMENT = "harassment", "Harassment or bullying"
+    SCAM = "scam", "Scam or fraud"
+    SPAM = "spam", "Spam"
+    INAPPROPRIATE = "inappropriate", "Sexual or offensive content"
+    OTHER = "other", "Something else"
+
+
+class ContentReport(BaseModel):
+    """A user reporting a chat (or one message) for review by the JobCatch team."""
+
+    reporter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reports_made")
+    reported_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                      related_name="reports_received")
+    conversation = models.ForeignKey(Conversation, null=True, blank=True, on_delete=models.SET_NULL)
+    message = models.ForeignKey(Message, null=True, blank=True, on_delete=models.SET_NULL)
+    reason = models.CharField(max_length=20, choices=ReportReason.choices)
+    details = models.TextField(blank=True)
+    is_resolved = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"Report<{self.reason}> {self.reported_user_id}"

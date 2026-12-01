@@ -31,6 +31,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
         if not body:
             return
         message = await self._save(body)
+        if message is None:            # one of them blocked the other
+            await self.send(text_data=json.dumps({"error": "blocked", "detail": "You can't message this person."}))
+            return
         await self.channel_layer.group_send(
             self.group, {"type": "chat.message", "message": message}
         )
@@ -48,8 +51,11 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     @database_sync_to_async
     def _save(self, body):
-        from .models import Conversation, Message
+        from .models import Conversation, Message, UserBlock
         conv = Conversation.objects.get(id=self.conversation_id)
+        other = conv.participants.exclude(pk=self.user.pk).first()
+        if other and UserBlock.between(self.user, other):
+            return None
         msg = Message.objects.create(conversation=conv, sender=self.user, body=body)
         return {
             "id": str(msg.id),
