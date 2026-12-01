@@ -73,6 +73,7 @@ INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
 # ------------------------------------------------------------------ middleware
 MIDDLEWARE = [
+    "apps.common.middleware.ClientIPMiddleware",   # real visitor IP (Cloudflare) — keep first
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -223,6 +224,10 @@ EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=EMAIL_PORT == 465)
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=not EMAIL_USE_SSL)
 EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=20)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="JobCatch <info@jobcatchonline.com>")
+
+# Header holding the visitor's real IP, set by the CDN in front of the app.
+# Render's edge is Cloudflare (CF-Connecting-IP). Empty disables it.
+TRUSTED_CLIENT_IP_HEADER = env("TRUSTED_CLIENT_IP_HEADER", default="HTTP_CF_CONNECTING_IP")
 
 # ------------------------------------------------------------------ CORS
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")

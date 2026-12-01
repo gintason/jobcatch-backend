@@ -348,3 +348,17 @@ def test_website_may_send_the_idempotency_key_header(client):
                        HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
                        HTTP_ACCESS_CONTROL_REQUEST_HEADERS="authorization, content-type, idempotency-key")
     assert "idempotency-key" in r["Access-Control-Allow-Headers"].lower()
+
+
+@pytest.mark.django_db
+def test_cloudflare_visitor_ip_is_used_and_forged_headers_ignored():
+    """Behind Cloudflare the throttle key is CF-Connecting-IP, whatever X-Forwarded-For says."""
+    _user()
+    for i in range(12):                                   # login throttle is 10/min per IP
+        r = APIClient(HTTP_CF_CONNECTING_IP="41.58.10.20", HTTP_X_FORWARDED_FOR=f"10.9.{i}.1, 172.71.146.86",
+                      REMOTE_ADDR="10.0.0.1").post("/api/v1/auth/login/", {"email": f"x{i}@example.com",
+                                                                            "password": "wrong"}, format="json")
+    assert r.status_code == 429
+    other = APIClient(HTTP_CF_CONNECTING_IP="102.89.1.7", REMOTE_ADDR="10.0.0.1").post(
+        "/api/v1/auth/login/", {"email": "y@example.com", "password": "wrong"}, format="json")
+    assert other.status_code == 401                        # a different visitor isn't throttled
