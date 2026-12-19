@@ -21,6 +21,7 @@ class MessageCreateSerializer(serializers.ModelSerializer):
         model = Message
         fields = ("id", "body", "attachment")
         read_only_fields = ("id",)
+        extra_kwargs = {"body": {"max_length": 4000}}
 
 
 class ConversationSerializer(serializers.ModelSerializer):

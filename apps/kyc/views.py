@@ -23,6 +23,7 @@ Admin review dashboard:
 """
 import mimetypes
 
+from apps.accounts.throttles import MoneyThrottle
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from rest_framework import mixins, status, viewsets
@@ -103,6 +104,7 @@ class VerifyOTPView(APIView):
 
 
 class SubmitKYCView(APIView):
+    throttle_classes = [MoneyThrottle]
     permission_classes = [IsEmployer]
 
     def post(self, request):

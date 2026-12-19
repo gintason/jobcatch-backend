@@ -11,6 +11,7 @@ class ReviewCreateSerializer(serializers.ModelSerializer):
         model = Review
         fields = ("id", "booking", "rating", "comment")
         read_only_fields = ("id",)
+        extra_kwargs = {"comment": {"max_length": 2000}}
 
     def validate(self, data):
         request = self.context["request"]

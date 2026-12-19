@@ -12,6 +12,7 @@ Payments API.
 import json
 import logging
 
+from apps.accounts.throttles import MoneyThrottle
 from django.conf import settings
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -53,6 +54,7 @@ class GatewayListView(APIView):
 
 
 class InitializePaymentView(APIView):
+    throttle_classes = [MoneyThrottle]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):

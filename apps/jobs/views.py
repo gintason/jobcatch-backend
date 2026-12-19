@@ -11,7 +11,7 @@ from django.conf import settings
 from django.db.models import Q
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -193,7 +193,13 @@ class ApplicationViewSet(viewsets.ModelViewSet):
 
     # ---- recruitment pipeline (employer, own job's applications only) ----
     def _move(self, request, to_status):
-        app = self.get_object()  # 404 unless it's an application to the employer's own job
+        app = self.get_object()
+        # get_object() also finds the caller's OWN applications (as the applicant):
+        # only the employer who owns the job may move it (an applicant must not
+        # be able to shortlist or hire themselves).
+        if app.job.employer.user_id != request.user.id and not (
+                request.user.role == UserRole.ADMIN and request.user.is_staff):
+            raise PermissionDenied("Only the employer who posted this job can update applications.")
         transition_application(app, to_status)
         return Response(ApplicationSerializer(app).data)
 

@@ -1,6 +1,8 @@
 """Job portal: postings, CVs, and applications."""
 from django.contrib.gis.db import models as gis
 from django.db import models
+
+from apps.common.uploads import RandomName
 from django.db.models import Q
 from django.utils import timezone
 
@@ -71,7 +73,7 @@ class CV(BaseModel):
     seeker = models.ForeignKey(
         "accounts.JobSeekerProfile", on_delete=models.CASCADE, related_name="cvs"
     )
-    file = models.FileField(upload_to="cvs/", validators=[validate_upload])  # PDF policy enforced
+    file = models.FileField(upload_to=RandomName("cvs"), validators=[validate_upload])  # PDF policy enforced
     title = models.CharField(max_length=150)
 
     class Meta(BaseModel.Meta):

@@ -112,6 +112,7 @@ class ArtisanProfileSerializer(serializers.ModelSerializer):
         model = ArtisanProfile
         fields = ("bio", "service_radius_km", "is_available",
                   "avg_rating", "rating_count", "reputation_score", "is_featured")
+        extra_kwargs = {"bio": {"max_length": 2000}}
 
 
 class EmployerProfileSerializer(serializers.ModelSerializer):

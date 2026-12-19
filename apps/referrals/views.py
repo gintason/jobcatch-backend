@@ -1,4 +1,5 @@
 from rest_framework.permissions import IsAuthenticated
+from apps.accounts.throttles import SensitiveThrottle
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -15,6 +16,7 @@ class ReferralSummaryView(APIView):
 
 class ApplyReferralView(APIView):
     """POST /referrals/apply/ {code} — add an inviter's code shortly after joining."""
+    throttle_classes = [SensitiveThrottle]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):

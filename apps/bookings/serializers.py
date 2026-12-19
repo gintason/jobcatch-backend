@@ -14,6 +14,7 @@ class BookingCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Booking
         fields = ("service", "scheduled_for", "latitude", "longitude", "address", "notes")
+        extra_kwargs = {"notes": {"max_length": 2000}}
 
     def validate_service(self, service):
         if not service.is_active:

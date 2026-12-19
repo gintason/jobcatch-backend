@@ -44,6 +44,7 @@ class JobWriteSerializer(serializers.ModelSerializer):
                   "salary_min", "salary_max", "is_open",
                   "latitude", "longitude", "publish")
         read_only_fields = ("id",)
+        extra_kwargs = {"description": {"max_length": 10000}}
 
     def validate_description(self, value):
         value = normalise_multiline(value)
@@ -113,6 +114,7 @@ class ApplicationCreateSerializer(serializers.ModelSerializer):
         model = Application
         fields = ("id", "job", "cv", "cover_letter")
         read_only_fields = ("id",)
+        extra_kwargs = {"cover_letter": {"max_length": 5000}}
 
     def validate(self, data):
         request = self.context["request"]

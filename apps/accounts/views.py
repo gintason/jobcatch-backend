@@ -38,7 +38,7 @@ from .serializers import (
     VerifyOTPSerializer,
 )
 from .tasks import deliver_otp
-from .throttles import LoginThrottle, OTPThrottle, SensitiveThrottle
+from .throttles import LoginThrottle, OTPThrottle, SensitiveThrottle, SignupThrottle
 from .tokens import tokens_for_user
 from apps.common.security import FailureCounter, client_ip, start_security_hold
 
@@ -102,6 +102,7 @@ def _too_many(detail):
 
 # ------------------------------------------------------------------ views
 class RegisterView(generics.CreateAPIView):
+    throttle_classes = [SignupThrottle]
     permission_classes = [permissions.AllowAny]
     serializer_class = RegisterSerializer
 

@@ -377,12 +377,16 @@ def rate(delivery, customer, stars, review=""):
         raise ValidationError({"detail": "You can rate a delivery once it's completed."})
     if delivery.rating:
         raise ValidationError({"detail": "You've already rated this delivery."})
-    if not (1 <= int(stars) <= 5):
+    try:
+        stars = int(str(stars).strip())
+    except (TypeError, ValueError):
+        stars = 0
+    if not (1 <= stars <= 5):
         raise ValidationError({"rating": "Choose 1 to 5 stars."})
-    delivery.rating, delivery.review = int(stars), review[:500]
+    delivery.rating, delivery.review = stars, review[:500]
     delivery.save(update_fields=["rating", "review", "updated_at"])
     RiderProfile.objects.filter(pk=delivery.rider_id).update(
-        rating_sum=F("rating_sum") + int(stars), rating_count=F("rating_count") + 1)
+        rating_sum=F("rating_sum") + stars, rating_count=F("rating_count") + 1)
     return delivery
 
 

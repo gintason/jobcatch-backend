@@ -12,6 +12,8 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin
 from django.contrib.gis.db import models as gis
 from django.db import models
+
+from apps.common.uploads import RandomName
 from django.utils import timezone
 
 from apps.common.models import BaseModel
@@ -39,7 +41,7 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
     full_name = models.CharField(max_length=150)
     role = models.CharField(max_length=20, choices=UserRole.choices, db_index=True)
     # Profile photo shown in the app header, chats and to people you deal with.
-    photo = models.FileField(upload_to="avatars/", null=True, blank=True, max_length=255,
+    photo = models.FileField(upload_to=RandomName("avatars"), null=True, blank=True, max_length=255,
                              validators=[validate_image_upload])
 
     is_email_verified = models.BooleanField(default=False)
@@ -113,7 +115,7 @@ class ArtisanProfile(BaseModel):
 
 class ArtisanPortfolioItem(BaseModel):
     artisan = models.ForeignKey(ArtisanProfile, on_delete=models.CASCADE, related_name="portfolio")
-    image = models.FileField(upload_to="portfolio/", validators=[validate_image_upload])
+    image = models.FileField(upload_to=RandomName("portfolio"), validators=[validate_image_upload])
     caption = models.CharField(max_length=255, blank=True)
 
 
@@ -132,7 +134,7 @@ class ArtisanJobVideo(BaseModel):
     artisan = models.ForeignKey(
         ArtisanProfile, on_delete=models.CASCADE, related_name="job_videos"
     )
-    video = models.FileField(upload_to="job_videos/", validators=[validate_video_upload])
+    video = models.FileField(upload_to=RandomName("job_videos"), validators=[validate_video_upload])
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     status = models.CharField(
@@ -180,7 +182,7 @@ class JobSeekerProfile(BaseModel):
         max_length=20, choices=NYSCStatus.choices, default=NYSCStatus.NOT_APPLICABLE
     )
     nysc_certificate = models.FileField(
-        upload_to="nysc_certs/", null=True, blank=True, validators=[validate_document_upload]
+        upload_to=RandomName("nysc_certs"), null=True, blank=True, validators=[validate_document_upload]
     )
 
     def __str__(self):

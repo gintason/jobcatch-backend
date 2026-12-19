@@ -6,6 +6,7 @@ Job listing packages.
   POST /listings/purchase/            -> {package, job?, gateway?} -> checkout URL
                                          (free packages activate immediately)
 """
+from apps.accounts.throttles import MoneyThrottle
 from rest_framework import status
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny
@@ -44,6 +45,7 @@ class MyCreditsView(APIView):
 
 
 class PurchasePackageView(APIView):
+    throttle_classes = [MoneyThrottle]
     permission_classes = [IsEmployer]
 
     def post(self, request):

@@ -7,6 +7,39 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from apps.common.health import healthz
 from apps.common.media import serve_public_media
 
+def _throttled_admin_login(login_view):
+    """
+    Django admin's login has no attempt limit of its own: cap failed sign-ins per
+    username (10 / 15 min) and per IP (30 / 15 min), so staff passwords can't be
+    brute-forced through /admin/.
+    """
+    from functools import wraps
+
+    from django.http import HttpResponse
+
+    from apps.common.security import FailureCounter, client_ip
+
+    @wraps(login_view)
+    def view(request, *args, **kwargs):
+        if request.method != "POST":
+            return login_view(request, *args, **kwargs)
+        counters = [FailureCounter("admin-login", request.POST.get("username", ""), limit=10, window_seconds=900),
+                    FailureCounter("admin-login-ip", client_ip(request), limit=30, window_seconds=900)]
+        if any(c.blocked() for c in counters):
+            return HttpResponse("Too many failed sign-in attempts. Try again in 15 minutes.", status=429)
+        response = login_view(request, *args, **kwargs)
+        if request.user.is_authenticated:
+            counters[0].reset()
+        else:
+            for c in counters:
+                c.fail()
+        return response
+
+    return view
+
+
+admin.site.login = _throttled_admin_login(admin.site.login)
+
 urlpatterns = [
     # Unthrottled liveness probe — see apps/common/health.py.
     path("healthz/", healthz, name="healthz"),

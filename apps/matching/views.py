@@ -1,4 +1,5 @@
 """Geo-matching endpoint: GET /api/v1/matching/artisans/?latitude=&longitude=&..."""
+import math
 from django.conf import settings
 from django.contrib.gis.geos import Point
 from rest_framework import status
@@ -43,9 +44,16 @@ class ArtisanMatchView(APIView):
             return Response({"detail": "latitude and longitude are required."},
                             status=status.HTTP_400_BAD_REQUEST)
         try:
-            point = Point(float(lng), float(lat))  # (x=lng, y=lat)
+            lat_f, lng_f = float(lat), float(lng)
             radius_km = float(request.query_params.get(
                 "radius_km", settings.MATCHING_DEFAULT_RADIUS_KM))
+            # Reject NaN/infinity and out-of-range values: an unbounded radius
+            # turns one request into a scan of every artisan.
+            if not (math.isfinite(lat_f) and math.isfinite(lng_f) and math.isfinite(radius_km)
+                    and -90 <= lat_f <= 90 and -180 <= lng_f <= 180):
+                raise ValueError
+            radius_km = min(max(radius_km, 1.0), 100.0)
+            point = Point(lng_f, lat_f)  # (x=lng, y=lat)
         except (TypeError, ValueError):
             return Response({"detail": "Invalid coordinates or radius."},
                             status=status.HTTP_400_BAD_REQUEST)

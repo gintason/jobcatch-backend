@@ -7,6 +7,7 @@ Engagement API.
   POST /engagement/seeker-pro/checkout/      -> {gateway} -> checkout URL
   GET/PUT /engagement/job-alerts/            -> WhatsApp alert preferences
 """
+from apps.accounts.throttles import MoneyThrottle
 from django.conf import settings
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -61,6 +62,7 @@ class SeekerProView(APIView):
 
 
 class SeekerProCheckoutView(APIView):
+    throttle_classes = [MoneyThrottle]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):

@@ -2,6 +2,8 @@
 from django.conf import settings
 from django.db import models
 
+from apps.common.uploads import RandomName
+
 from apps.common.models import BaseModel
 from apps.common.validators import validate_upload
 
@@ -29,7 +31,7 @@ class Message(BaseModel):
     sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     body = models.TextField(blank=True)
     attachment = models.FileField(
-        upload_to="chat/", null=True, blank=True, validators=[validate_upload]
+        upload_to=RandomName("chat"), null=True, blank=True, validators=[validate_upload]
     )
     read_at = models.DateTimeField(null=True, blank=True)
 

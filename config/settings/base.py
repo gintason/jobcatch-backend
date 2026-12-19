@@ -159,6 +159,9 @@ REST_FRAMEWORK = {
         "pin": "10/min",       # scoped — set/reset transaction PIN (password checks)
         "requery": "12/min",   # scoped — manual bill status checks (VTU.ng rate limits)
         "quote": "40/min",     # scoped — live gift card / RMB price quotes
+        "signup": "10/hour",   # scoped — new accounts per IP (each sends an email)
+        "ai": "20/min",        # scoped — AI assistant messages per user (paid API)
+        "ai_day": "300/day",   # scoped — AI assistant messages per user per day
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -168,6 +171,12 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Home-services marketplace + job portal.",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # The schema maps every endpoint: public only in local development,
+    # admins only in production (signed in to Django admin, or with a JWT).
+    "SERVE_PERMISSIONS": (["rest_framework.permissions.AllowAny"] if DEBUG
+                          else ["apps.common.permissions.IsAdmin"]),
+    "SERVE_AUTHENTICATION": ["rest_framework.authentication.SessionAuthentication",
+                             "apps.accounts.authentication.VersionedJWTAuthentication"],
 }
 
 # ------------------------------------------------------------------ JWT

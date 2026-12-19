@@ -15,6 +15,7 @@ bottom of this module.
 """
 import mimetypes
 
+from apps.accounts.throttles import MoneyThrottle
 from django.http import FileResponse, Http404
 from rest_framework import mixins, status as http, viewsets
 from rest_framework.authentication import SessionAuthentication
@@ -158,6 +159,7 @@ class MyArtisanVerificationView(APIView):
 
 
 class SubmitArtisanVerificationView(APIView):
+    throttle_classes = [MoneyThrottle]
     permission_classes = [IsArtisan]
 
     def post(self, request):

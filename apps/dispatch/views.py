@@ -17,6 +17,7 @@ Dispatch & delivery API.
 """
 import mimetypes
 
+from apps.accounts.throttles import MoneyThrottle
 from django.db.models import Q, Sum
 from django.http import FileResponse, Http404
 from rest_framework import mixins, status, viewsets
@@ -89,7 +90,7 @@ class DeliveryViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
         return self._out(services.cancel(self.get_object(), request.user,
                                          str(request.data.get("reason") or "")))
 
-    @action(detail=True, methods=["post"])
+    @action(detail=True, methods=["post"], throttle_classes=[MoneyThrottle])
     def pay(self, request, pk=None):
         url = services.start_payment(self.get_object(), request.user)
         return Response({"authorization_url": url})

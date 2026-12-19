@@ -42,3 +42,18 @@ class RequeryThrottle(_FixedScopeThrottle):
 class QuoteThrottle(_FixedScopeThrottle):
     """Live price quotes that call VTU.ng (per user)."""
     scope = "quote"
+
+
+class SignupThrottle(_FixedScopeThrottle):
+    """New accounts per IP (each sends a verification email)."""
+    scope = "signup"
+
+
+class AIThrottle(_FixedScopeThrottle):
+    """AI assistant messages per user, per minute (each one is a paid OpenAI call)."""
+    scope = "ai"
+
+
+class AIDailyThrottle(_FixedScopeThrottle):
+    """AI assistant messages per user, per day."""
+    scope = "ai_day"

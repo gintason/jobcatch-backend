@@ -11,6 +11,7 @@ Access model:
 Status is NEVER changed by a plain PATCH — only through the guarded actions below,
 so the state machine can't be bypassed.
 """
+from rest_framework.exceptions import PermissionDenied
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -70,8 +71,17 @@ class BookingViewSet(viewsets.ModelViewSet):
         )
 
     # ---- transition actions ----
+    # Moves only the booked artisan may make. The customer can see the booking
+    # too, so without this they could accept/complete it themselves and then
+    # review an artisan who never did the job. Either side may cancel.
+    ARTISAN_ONLY = {BookingStatus.ACCEPTED, BookingStatus.IN_PROGRESS, BookingStatus.COMPLETED}
+
     def _transition(self, request, to_status):
         booking = self.get_object()  # 404 if not in the caller's scope
+        user = request.user
+        is_admin = user.role == UserRole.ADMIN and user.is_staff
+        if to_status in self.ARTISAN_ONLY and booking.artisan.user_id != user.id and not is_admin:
+            raise PermissionDenied("Only the artisan on this booking can do that.")
         transition_booking(booking, to_status, actor=request.user)
         return Response(BookingSerializer(booking, context={"request": request}).data)
 

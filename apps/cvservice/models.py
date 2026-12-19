@@ -15,6 +15,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from apps.common.uploads import RandomName
+
 
 class TimeStampedUUIDModel(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -60,7 +62,7 @@ class CVSubmission(TimeStampedUUIDModel):
         on_delete=models.CASCADE,
         related_name="cv_submissions",
     )
-    cv_file = models.FileField(upload_to="cv_service/")
+    cv_file = models.FileField(upload_to=RandomName("cv_service"))
     headline = models.CharField(max_length=180, blank=True, default="")
     note = models.TextField(blank=True, default="")
     status = models.CharField(

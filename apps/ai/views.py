@@ -9,6 +9,7 @@ message instead of a 500 — the chat must never hard-fail the UI.
 """
 import json
 
+from apps.accounts.throttles import AIDailyThrottle, AIThrottle
 from django.http import StreamingHttpResponse
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -23,6 +24,7 @@ from .tools import TOOL_SCHEMAS, make_executor
 
 
 class AIChatView(APIView):
+    throttle_classes = [AIThrottle, AIDailyThrottle]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):

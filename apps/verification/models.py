@@ -2,6 +2,8 @@
 from django.conf import settings
 from django.db import models
 
+from apps.common.uploads import RandomName
+
 from apps.common.models import BaseModel
 from apps.common.storage import artisan_document_upload_to, private_storage
 from apps.common.validators import validate_document_upload, validate_upload
@@ -27,7 +29,7 @@ class Verification(BaseModel):
     )
     type = models.CharField(max_length=20, choices=VerificationType.choices)
     # Stored in a PRIVATE bucket; served only via signed URLs (production settings).
-    document = models.FileField(upload_to="verifications/", validators=[validate_upload])
+    document = models.FileField(upload_to=RandomName("verifications"), validators=[validate_upload])
     status = models.CharField(
         max_length=20, choices=VerificationStatus.choices,
         default=VerificationStatus.PENDING, db_index=True,
