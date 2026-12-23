@@ -189,8 +189,9 @@ NUDGES = {
                    f"Go Pro for ₦{settings.SEEKER_PRO_PRICE:,.0f}/month and hear about matching "
                    f"jobs the moment they're posted.", "/checkout/seeker-pro"),
     "artisan_verify": ("Get the Verified Artisan badge",
-                       f"Verified artisans win more bookings. Verification is a one-off "
-                       f"₦{settings.ARTISAN_VERIFICATION_FEE:,.0f}.", "/dashboard/artisan?tab=verification"),
+                       f"Verified artisans win more bookings. Submit your details for review — "
+                       f"it's included in your ₦{settings.ARTISAN_VERIFICATION_FEE:,.0f} registration fee.",
+                       "/dashboard/artisan?tab=verification"),
     "artisan_upgrade": ("Get seen first",
                         "Premium and Pro artisans appear at the top of search and on the home page.",
                         "/pricing"),

@@ -59,7 +59,18 @@ class ServiceViewSet(viewsets.ModelViewSet):
             qs = qs.filter(category_id=category)
         if artisan:
             qs = qs.filter(artisan_id=artisan)
-        return qs.filter(is_active=True)
+        from apps.accounts.models import registered_artisans_q
+
+        return qs.filter(is_active=True).filter(registered_artisans_q("artisan__"))
 
     def perform_create(self, serializer):
+        from apps.verification.services import require_registration
+
+        require_registration(self.request.user.artisan_profile)   # registration fee first
         serializer.save(artisan=self.request.user.artisan_profile)
+
+    def perform_update(self, serializer):
+        from apps.verification.services import require_registration
+
+        require_registration(self.request.user.artisan_profile)
+        serializer.save()

@@ -17,7 +17,7 @@ class BookingCreateSerializer(serializers.ModelSerializer):
         extra_kwargs = {"notes": {"max_length": 2000}}
 
     def validate_service(self, service):
-        if not service.is_active:
+        if not service.is_active or not service.artisan.is_registered:
             raise serializers.ValidationError("This service is not currently available.")
         return service
 

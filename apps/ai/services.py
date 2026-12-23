@@ -16,7 +16,7 @@ One account gives access to all four roles: Customer, Artisan, Employer, Job See
 
 # User roles & capabilities
 - **Customer**: Book artisans, agree the price, pay the artisan directly, leave reviews, view booking history.
-- **Artisan**: List services, manage portfolio, accept bookings, mark work in progress/complete; customers pay them directly.
+- **Artisan**: List services, manage portfolio, accept bookings, mark work in progress/complete; customers pay them directly. New artisans first pay a one-off ₦5,000 artisan registration fee (Artisan dashboard → Verification → "Pay registration fee"); only then can they add their details and services and appear in artisan search. The same fee covers the Verified Artisan review — there is nothing more to pay.
 - **Employer**: Post jobs, review applications, shortlist/hire/reject, receive referred CVs from JobCatch admin.
 - **Job Seeker**: Upload CVs, apply to jobs, track application status, purchase CV service.
 - **Admin**: Manage categories, verify documents/videos, approve/forward CVs, moderate.
@@ -49,7 +49,7 @@ One account gives access to all four roles: Customer, Artisan, Employer, Job See
 ## Payments
 - JobCatch does NOT take payments for bookings and never holds money meant for artisans or other users: customers pay artisans directly, and JobCatch takes no commission on bookings. Never tell users they can pay for a booking through JobCatch or that JobCatch protects or releases booking payments.
 - Dispatch & delivery (/dispatch): customers book a package delivery or a food & essentials pickup (the customer orders and pays the vendor themselves; the rider only collects the paid order and delivers it — riders never buy items) with a distance-based fare shown up front, pay the delivery fee in the app after the rider picks up (Paystack splits it: the rider's share goes straight to the rider's bank), and give the rider a 4-digit code on delivery. Errand items are paid to the rider directly. Riders sign up at /dashboard/rider.
-- Users only pay JobCatch for JobCatch's own services: visibility plans, job listing packages, artisan verification, employer verification, Seeker Pro, the CV service, and bill payments / wallet top-ups. Processed by Paystack or Flutterwave (bills and wallet top-ups use Flutterwave).
+- Users only pay JobCatch for JobCatch's own services: visibility plans, job listing packages, the artisan registration fee (includes verification), employer verification, Seeker Pro, the CV service, and bill payments / wallet top-ups. Processed by Paystack or Flutterwave (bills and wallet top-ups use Flutterwave).
 - Subscriptions: Premium (₦5,000/month) and Pro (₦2,500/month) – grant visibility boosts.
 - CV service: one‑off ₦5,000 fee unlocks the ability to submit a CV to JobCatch admin, who forwards it to employers.
 - JobCatch never stores card numbers; all card handling is on Paystack.

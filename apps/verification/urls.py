@@ -15,6 +15,8 @@ router.register("admin/artisan-verifications", views.AdminArtisanVerificationVie
 urlpatterns = [
     path("artisan-verification/", views.MyArtisanVerificationView.as_view(),
          name="artisan-verification"),
+    path("artisan-verification/register/", views.ArtisanRegistrationPaymentView.as_view(),
+         name="artisan-registration-pay"),
     path("artisan-verification/submit/", views.SubmitArtisanVerificationView.as_view(),
          name="artisan-verification-submit"),
     path("artisan-verification/documents/<uuid:pk>/download/",

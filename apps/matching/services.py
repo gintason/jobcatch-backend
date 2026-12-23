@@ -13,7 +13,7 @@ from django.contrib.gis.db.models.functions import Distance
 from django.contrib.gis.measure import D
 from django.db.models import OuterRef, Subquery
 
-from apps.accounts.models import ArtisanProfile
+from apps.accounts.models import ArtisanProfile, registered_artisans_q
 from apps.subscriptions.models import Subscription
 
 # Paid tiers get a visibility boost in matching, mirroring the public listings.
@@ -40,7 +40,8 @@ def _score(artisan, distance_km, radius_km):
 
 def match_artisans(*, point, radius_km, category=None, q=None, limit=20):
     """Return a ranked list of (ArtisanProfile, distance_km, score)."""
-    qs = ArtisanProfile.objects.filter(base_location__isnull=False, is_available=True)
+    qs = (ArtisanProfile.objects.filter(base_location__isnull=False, is_available=True)
+          .filter(registered_artisans_q()))      # registration fee paid (or waived)
     if category:
         qs = qs.filter(services__category_id=category)
     if q:

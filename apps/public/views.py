@@ -25,7 +25,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.models import ArtisanProfile
+from apps.accounts.models import registered_artisans_q, ArtisanProfile
 from apps.catalog.models import Category, CategoryKind
 from apps.jobs.models import Job
 from apps.common.pagination import DefaultPagination
@@ -66,6 +66,7 @@ def _real_artisans():
     return (
         ArtisanProfile.objects
         .filter(services__is_active=True)
+        .filter(registered_artisans_q())            # registration fee paid (or waived)
         .select_related("user")
         .prefetch_related("services__category", "portfolio")
         .annotate(plan=Subquery(_active_plan_for("user")))

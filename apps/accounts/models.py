@@ -109,8 +109,24 @@ class ArtisanProfile(BaseModel):
     # Set by admin once submitted job-sample videos are approved (see ArtisanJobVideo).
     is_work_verified = models.BooleanField(default=False)
 
+    # Artisans pay a one-off registration fee (ARTISAN_VERIFICATION_FEE, ₦5,000)
+    # before they can submit their details, list services or appear in search.
+    # Artisans who were already listed when the fee was introduced are waived.
+    registration_paid_at = models.DateTimeField(null=True, blank=True)
+    registration_waived = models.BooleanField(default=False)
+
+    @property
+    def is_registered(self):
+        return bool(self.registration_paid_at or self.registration_waived)
+
     def __str__(self):
         return f"Artisan<{self.user.email}>"
+
+
+def registered_artisans_q(prefix=""):
+    """Q() for registered artisans; prefix e.g. "artisan__" when filtering services."""
+    return (models.Q(**{f"{prefix}registration_paid_at__isnull": False})
+            | models.Q(**{f"{prefix}registration_waived": True}))
 
 
 class ArtisanPortfolioItem(BaseModel):

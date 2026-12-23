@@ -58,13 +58,18 @@ class ArtisanVerificationSerializer(serializers.ModelSerializer):
     id_number = serializers.CharField(write_only=True, required=False, allow_blank=True,
                                       max_length=30)
     id_number_masked = serializers.SerializerMethodField()
+    # Registration fee (paid first; also covers the verification review).
+    is_registered = serializers.BooleanField(source="artisan.is_registered", read_only=True)
+    registration_paid_at = serializers.DateTimeField(source="artisan.registration_paid_at", read_only=True)
+    registration_waived = serializers.BooleanField(source="artisan.registration_waived", read_only=True)
 
     class Meta:
         model = ArtisanVerificationApplication
         fields = ("id", "status", "status_label", "is_editable", "categories", "category_names",
                   "years_experience", "id_type", "id_number", "id_number_masked",
                   "trade_credentials", "documents", "fee", "fee_paid", "fee_paid_at",
-                  "requirements", "submitted_at", "reviewed_at", "review_note")
+                  "requirements", "submitted_at", "reviewed_at", "review_note",
+                  "is_registered", "registration_paid_at", "registration_waived")
         read_only_fields = ("id", "status", "fee_paid_at", "submitted_at", "reviewed_at",
                             "review_note")
 

@@ -48,6 +48,8 @@ from .serializers import (
 )
 from .services import (
     application_for,
+    require_registration,
+    start_registration_payment,
     apply_verification_badge,
     approve_job_video,
     reject_job_video,
@@ -148,6 +150,7 @@ class MyArtisanVerificationView(APIView):
             application_for(request.user.artisan_profile)).data)
 
     def patch(self, request):
+        require_registration(request.user.artisan_profile)   # pay before submitting details
         app = application_for(request.user.artisan_profile)
         if not app.is_editable:
             return _locked()
@@ -156,6 +159,24 @@ class MyArtisanVerificationView(APIView):
         ser.save()
         audit.record(app, "artisan_verification.updated", request=request)
         return Response(ArtisanVerificationSerializer(app).data)
+
+
+class ArtisanRegistrationPaymentView(APIView):
+    """POST /artisan-verification/register/ {gateway?} — checkout for the ₦5,000 registration fee."""
+    throttle_classes = [MoneyThrottle]
+    permission_classes = [IsArtisan]
+
+    def post(self, request):
+        ser = SubmitArtisanVerificationSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        try:
+            payment, url = start_registration_payment(
+                request.user.artisan_profile, user=request.user,
+                gateway=ser.validated_data.get("gateway"), request=request)
+        except CheckoutError as exc:
+            return Response({"detail": str(exc)}, status=http.HTTP_502_BAD_GATEWAY)
+        return Response({"authorization_url": url, "reference": payment.reference,
+                         "amount": str(payment.amount)}, status=http.HTTP_201_CREATED)
 
 
 class SubmitArtisanVerificationView(APIView):
@@ -186,6 +207,7 @@ class MyArtisanDocumentViewSet(mixins.CreateModelMixin, mixins.DestroyModelMixin
             application__artisan__user=self.request.user)
 
     def perform_create(self, serializer):
+        require_registration(self.request.user.artisan_profile)
         app = application_for(self.request.user.artisan_profile)
         if not app.is_editable:
             from rest_framework.exceptions import ValidationError
