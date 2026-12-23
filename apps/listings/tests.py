@@ -34,7 +34,7 @@ def employer():
 
 @pytest.fixture
 def featured():
-    return JobPackage.objects.get(slug="featured-post")   # seeded by migration
+    return JobPackage.objects.get(slug="featured-job")    # seeded by migration
 
 
 def _draft(employer, title="Backend Dev"):
@@ -51,7 +51,10 @@ def test_packages_are_public(client):
     resp = client.get("/api/v1/listings/packages/")
     assert resp.status_code == 200
     slugs = [p["slug"] for p in resp.json()]
-    assert "single-post" in slugs and "first-post-free" not in slugs   # inactive hidden
+    # The three current packages, cheapest first; retired and inactive ones are hidden.
+    assert slugs == ["standard-job", "featured-job", "premium-job"]
+    prices = [p["price"] for p in resp.json()]
+    assert prices == ["25000.00", "50000.00", "75000.00"]
 
 
 @patch("apps.payments.services.get_gateway")
@@ -94,7 +97,7 @@ def test_underpayment_delivers_nothing(mock_gw, client, employer, featured):
 @patch("apps.payments.services.get_gateway")
 def test_confirmation_is_idempotent(mock_gw, client, employer):
     _mock_gateway(mock_gw)
-    bulk = JobPackage.objects.get(slug="bulk-5")
+    bulk = JobPackage.objects.get(slug="standard-job")
     client.force_authenticate(employer)
     ref = client.post("/api/v1/listings/purchase/", {"package": str(bulk.id)},
                       format="json").json()["reference"]
@@ -102,7 +105,7 @@ def test_confirmation_is_idempotent(mock_gw, client, employer):
     confirm_payment(ref, source="webhook", paid_amount=paid, currency="NGN")
     confirm_payment(ref, source="verify", paid_amount=paid, currency="NGN")  # browser redirect races the webhook
     purchase = PackagePurchase.objects.get(payment__reference=ref)
-    assert purchase.credits_total == 5 and purchase.payment.status == "success"
+    assert purchase.credits_total == 1 and purchase.payment.status == "success"
     assert PackagePurchase.objects.filter(employer=employer.employer_profile).count() == 1
 
 
@@ -115,7 +118,7 @@ def test_publish_requires_credit(client, employer):
 
 
 def test_publish_spends_one_credit(client, employer):
-    bulk = JobPackage.objects.get(slug="bulk-5")
+    bulk = JobPackage.objects.get(slug="bulk-5")      # a retired package: old credits keep working
     purchase = PackagePurchase.objects.create(
         employer=employer.employer_profile, package=bulk, status=PurchaseStatus.ACTIVE,
         price=bulk.price, credits_total=5, listing_days=30)
@@ -175,3 +178,28 @@ def test_unverified_employer_cannot_publish(employer):
     with pytest.raises(Exception) as exc:
         publish_job(job)
     assert "kyc_required" in str(exc.value.detail)
+
+
+
+@patch("apps.payments.services.get_gateway")
+def test_premium_job_is_on_the_home_page_for_60_days(mock_gw, client, employer):
+    _mock_gateway(mock_gw)
+    premium = JobPackage.objects.get(slug="premium-job")
+    assert premium.price == Decimal("75000")
+    job = _draft(employer)
+    client.force_authenticate(employer)
+    ref = client.post("/api/v1/listings/purchase/", {"package": str(premium.id), "job": str(job.id)},
+                      format="json").json()["reference"]
+    confirm_payment(ref, source="test", paid_amount=Decimal("75000"), currency="NGN")
+    job.refresh_from_db()
+    assert job.listing_status == "active" and job.is_featured and job.on_home_page
+    assert job.expires_at > timezone.now() + timedelta(days=59)
+    home = client.get("/api/v1/public/featured-jobs/").json()
+    assert home and home[0]["id"] == str(job.id)
+
+
+def test_retired_packages_cannot_be_bought(client, employer):
+    client.force_authenticate(employer)
+    old = JobPackage.objects.get(slug="single-post")
+    resp = client.post("/api/v1/listings/purchase/", {"package": str(old.id)}, format="json")
+    assert resp.status_code == 400

@@ -48,6 +48,8 @@ class Job(BaseModel):
     # null = never expires (legacy / free listings).
     expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
     is_featured = models.BooleanField(default=False, db_index=True)
+    # Premium listing: pinned in Featured Jobs on the home page.
+    on_home_page = models.BooleanField(default=False, db_index=True)
     listing_purchase = models.ForeignKey(
         "listings.PackagePurchase", null=True, blank=True,
         on_delete=models.SET_NULL, related_name="jobs",

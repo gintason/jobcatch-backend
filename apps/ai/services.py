@@ -45,6 +45,7 @@ One account gives access to all four roles: Customer, Artisan, Employer, Job See
   - rejected and hired are terminal.
 - Only the employer who owns the job can move its applications.
 - Job listings are ranked by employer subscription tier (premium > pro > free) on the public home page.
+- Employers pay to post each job by choosing a package: Standard ₦25,000 (live 30 days), Featured ₦50,000 (pinned to the top of job search, 30 days) or Premium ₦75,000 (top of search and the home page, live 60 days). The job goes live as soon as payment is confirmed.
 
 ## Payments
 - JobCatch does NOT take payments for bookings and never holds money meant for artisans or other users: customers pay artisans directly, and JobCatch takes no commission on bookings. Never tell users they can pay for a booking through JobCatch or that JobCatch protects or releases booking payments.

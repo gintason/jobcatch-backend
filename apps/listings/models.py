@@ -30,7 +30,10 @@ class JobPackage(BaseModel):
         help_text="Unused credits expire this many days after purchase. Blank = never.",
     )
     is_featured = models.BooleanField(
-        default=False, help_text="Jobs are pinned above standard listings and on the home page.",
+        default=False, help_text="Jobs are pinned above standard listings in job search.",
+    )
+    on_home_page = models.BooleanField(
+        default=False, help_text="Jobs are also pinned in Featured Jobs on the home page (Premium).",
     )
     limit_per_employer = models.PositiveIntegerField(
         null=True, blank=True, help_text="Max purchases per employer (e.g. 1 for a free trial).",
@@ -78,6 +81,7 @@ class PackagePurchase(BaseModel):
     credits_used = models.PositiveIntegerField(default=0)
     listing_days = models.PositiveIntegerField()
     is_featured = models.BooleanField(default=False)
+    on_home_page = models.BooleanField(default=False)
     validity_days = models.PositiveIntegerField(null=True, blank=True)
 
     activated_at = models.DateTimeField(null=True, blank=True)

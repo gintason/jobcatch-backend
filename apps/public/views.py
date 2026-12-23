@@ -186,7 +186,7 @@ class FeaturedJobList(ListAPIView):
             .select_related("employer__user", "category")
             .annotate(plan=Subquery(_active_plan_for("employer__user")))
             .annotate(tier=_tier_case())
-            .order_by(*JOB_ORDERING)[:6]
+            .order_by("-on_home_page", *JOB_ORDERING)[:6]     # Premium listings first
         )
 
 

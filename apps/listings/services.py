@@ -66,7 +66,8 @@ def _new_purchase(employer, package, payment=None):
         employer=employer, package=package, payment=payment,
         status=PurchaseStatus.PENDING, price=package.price,
         credits_total=package.job_credits, listing_days=package.listing_days,
-        is_featured=package.is_featured, validity_days=package.validity_days,
+        is_featured=package.is_featured, on_home_page=package.on_home_page,
+        validity_days=package.validity_days,
     )
 
 
@@ -185,9 +186,10 @@ def publish_job(job, *, purchase=None, featured=None):
     job.published_at = now
     job.expires_at = now + timedelta(days=purchase.listing_days)
     job.is_featured = purchase.is_featured
+    job.on_home_page = purchase.on_home_page
     job.is_open = True
     job.listing_purchase = purchase
-    job.save(update_fields=["published_at", "expires_at", "is_featured", "is_open",
+    job.save(update_fields=["published_at", "expires_at", "is_featured", "on_home_page", "is_open",
                             "listing_purchase", "updated_at"])
     transaction.on_commit(lambda: job_published.send(sender=Job, job=job))
     _notify_published(job)

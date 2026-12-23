@@ -9,7 +9,7 @@ class JobPackageSerializer(serializers.ModelSerializer):
     class Meta:
         model = JobPackage
         fields = ("id", "name", "slug", "description", "price", "job_credits", "listing_days",
-                  "validity_days", "is_featured", "features", "highlight_label")
+                  "validity_days", "is_featured", "on_home_page", "features", "highlight_label")
 
 
 class PackagePurchaseSerializer(serializers.ModelSerializer):
@@ -22,7 +22,7 @@ class PackagePurchaseSerializer(serializers.ModelSerializer):
     class Meta:
         model = PackagePurchase
         fields = ("id", "package", "package_name", "status", "price", "credits_total",
-                  "credits_used", "credits_remaining", "listing_days", "is_featured",
+                  "credits_used", "credits_remaining", "listing_days", "is_featured", "on_home_page",
                   "activated_at", "expires_at", "reference", "invoice_number", "created_at")
         read_only_fields = fields
 
